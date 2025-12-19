@@ -1,28 +1,65 @@
 import { MORSE_CODE, PROSIGNS, getLetterFromMorse } from '../constants/morse.js';
-import { GameMode } from '../constants/gameStates.js';
+import { GameMode, LEARNING_SEQUENCE } from '../constants/gameStates.js';
+
+// Generate content for learning mode with proper progression
+const generateLearningContent = (learningIndex, learningCompleted, unlockedCharacters, recentContent) => {
+  let selectedChar;
+  
+  if (!learningCompleted && learningIndex < LEARNING_SEQUENCE.length) {
+    // Still in initial sequence - use the current character
+    selectedChar = LEARNING_SEQUENCE[learningIndex];
+  } else {
+    // Completed initial sequence - pick randomly from unlocked characters
+    // Filter out recently used
+    let available = unlockedCharacters.filter(c => {
+      const morse = c === 'SOS' ? MORSE_CODE.SOS : MORSE_CODE[c];
+      return !recentContent.includes(morse);
+    });
+    
+    // If all were recently used, allow any unlocked
+    if (available.length === 0) {
+      available = unlockedCharacters;
+    }
+    
+    // Weighted selection - favor easier (earlier) characters
+    // Characters earlier in the sequence have higher weight
+    const weights = available.map(c => {
+      const idx = LEARNING_SEQUENCE.indexOf(c);
+      return Math.max(1, LEARNING_SEQUENCE.length - idx);
+    });
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    let random = Math.random() * totalWeight;
+    
+    for (let i = 0; i < available.length; i++) {
+      random -= weights[i];
+      if (random <= 0) {
+        selectedChar = available[i];
+        break;
+      }
+    }
+    
+    // Fallback
+    if (!selectedChar) {
+      selectedChar = available[Math.floor(Math.random() * available.length)];
+    }
+  }
+  
+  const morse = selectedChar === 'SOS' ? MORSE_CODE.SOS : MORSE_CODE[selectedChar];
+  
+  return {
+    content: morse,      // In learning mode, show morse as content
+    morse: morse,
+    letter: selectedChar
+  };
+};
 
 // Generate content for a new bomb based on game mode and level
-const generateBombContent = (mode, level, recentContent = [], streak = 0) => {
+const generateBombContent = (mode, level, recentContent = [], learningState = {}) => {
   let content, morse, letter = null;
   
   if (mode === GameMode.LEARNING) {
-    // Learning mode: show raw morse to repeat
-    // Progress faster based on both level and streak (every 5 streak = +1 letter)
-    const streakBonus = Math.floor(streak / 5);
-    const maxLetters = Math.min(3 + level + streakBonus, 12);
-    let letters = 'ETAOINSHRDLU'.slice(0, maxLetters);
-    
-    // Filter out recently used letters
-    const availableLetters = letters.split('').filter(l => {
-      const letterMorse = MORSE_CODE[l];
-      return !recentContent.includes(letterMorse);
-    });
-    
-    letters = availableLetters.length > 0 ? availableLetters.join('') : letters;
-    const selectedLetter = letters[Math.floor(Math.random() * letters.length)];
-    morse = MORSE_CODE[selectedLetter];
-    content = morse;
-    letter = selectedLetter;
+    const { learningIndex = 0, learningCompleted = false, unlockedCharacters = ['E', 'T'] } = learningState;
+    return generateLearningContent(learningIndex, learningCompleted, unlockedCharacters, recentContent);
     
   } else if (mode === GameMode.NORMAL) {
     // Normal mode: single letters, progressing through alphabet
@@ -33,6 +70,7 @@ const generateBombContent = (mode, level, recentContent = [], streak = 0) => {
     const selectedLetter = letters[Math.floor(Math.random() * letters.length)];
     morse = MORSE_CODE[selectedLetter];
     content = selectedLetter;
+    letter = selectedLetter;
     
   } else if (mode === GameMode.CALL_RESPONSE) {
     // Call/Response: start with letters, progress to words
@@ -44,6 +82,7 @@ const generateBombContent = (mode, level, recentContent = [], streak = 0) => {
       const selectedLetter = letters[Math.floor(Math.random() * letters.length)];
       morse = MORSE_CODE[selectedLetter];
       content = selectedLetter;
+      letter = selectedLetter;
     } else if (level < 6) {
       let words = ['HI', 'OK', 'GO', 'NO', 'YES'];
       const availableWords = words.filter(w => !recentContent.includes(w));
@@ -88,25 +127,26 @@ const generateBombContent = (mode, level, recentContent = [], streak = 0) => {
 };
 
 // Create a new bomb object
-export const createBomb = (mode, level, existingBombs = [], streak = 0) => {
+export const createBomb = (mode, level, existingBombs = [], learningState = {}) => {
   const recentContent = existingBombs.map(b => b.content);
-  const { content, morse, letter } = generateBombContent(mode, level, recentContent, streak);
+  const { content, morse, letter } = generateBombContent(mode, level, recentContent, learningState);
   
   return {
     id: Date.now() + Math.random(),
     content,
     morse,
-    letter, // For Learning mode explosion effect
-    y: 0,   // Start at top of screen
+    letter,
+    y: 0,
     x: 100 + Math.random() * 200,
     speed: 0.3 + (level * 0.05),
     width: 120,
-    height: 60,
+    height: 80,  // Taller to accommodate centered morse
     played: false,
     highlighted: -1,
-    decoded: mode === GameMode.CALL_RESPONSE ? false : true, // Hide content in call/response mode
+    currentElement: -1, // Track which element is currently being played
+    decoded: mode === GameMode.CALL_RESPONSE ? false : true,
     audioPlayed: false,
-    partialMatch: 0 // Track partial input match for visual feedback
+    partialMatch: 0
   };
 };
 
@@ -115,11 +155,10 @@ export const getSpawnSettings = (mode, level, settings) => {
   let spawnInterval, maxBombs;
   
   if (mode === GameMode.LEARNING) {
-    // Learning mode: slower spawns, fewer bombs
     const baseInterval = settings.learningSpawnInterval;
-    const reduction = settings.spawnIntervalReduction * 1.5; // Reduces faster
+    const reduction = settings.spawnIntervalReduction * 1.5;
     spawnInterval = Math.max(baseInterval - level * reduction, settings.minSpawnInterval);
-    maxBombs = 1; // Only one bomb at a time
+    maxBombs = 1;
   } else {
     const baseInterval = settings.normalSpawnInterval;
     spawnInterval = Math.max(baseInterval - level * settings.spawnIntervalReduction, settings.minSpawnInterval);

@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback } from 'react';
-import { GameState } from './constants/gameStates.js';
+import { GameState, OverlayState } from './constants/gameStates.js';
 import { useGameStateMachine } from './hooks/useGameStateMachine.js';
 import { useSettings } from './hooks/useSettings.js';
 import { useHighScores } from './hooks/useHighScores.js';
@@ -15,31 +15,39 @@ import {
 const App = () => {
   const {
     gameState,
+    overlay,
     mode,
     score,
     lives,
     level,
     streak,
+    learningIndex,
+    learningCompleted,
+    unlockedCharacters,
+    bombHistory,
     isPlaying,
-    isPaused,
     isGameOver,
     isMenu,
+    isPaused,
+    isSettingsOpen,
+    hasOverlay,
     startGame,
-    pauseGame,
-    resumeGame,
     endGame,
     returnToMenu,
+    openSettings,
+    openPause,
+    closeOverlay,
+    togglePause,
     addScore,
     loseLife,
     incrementStreak,
     resetStreak,
-    togglePause
+    advanceLearning,
+    addBombHistory
   } = useGameStateMachine();
   
   const { settings, updateSetting } = useSettings();
   const { highScores, addScore: addHighScore, isNewHighScore, getTopScores } = useHighScores();
-  
-  const [showSettings, setShowSettings] = React.useState(false);
   
   // Handle starting a new game
   const handleStartGame = useCallback((selectedMode) => {
@@ -66,21 +74,55 @@ const App = () => {
     ).join('\n'));
   }, [getTopScores]);
   
-  // Handle Escape key for pause/menu
+  // Global keyboard handler for Escape
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.code === 'Escape') {
-        if (showSettings) {
-          setShowSettings(false);
-        } else if (isPlaying || isPaused) {
-          togglePause();
+        e.preventDefault();
+        e.stopPropagation();
+        
+        if (hasOverlay) {
+          // Close any open overlay
+          closeOverlay();
+        } else if (isPlaying) {
+          // Pause the game
+          openPause();
         }
       }
     };
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, isPaused, showSettings, togglePause]);
+  }, [isPlaying, hasOverlay, closeOverlay, openPause]);
+  
+  // Render the settings overlay (can appear on top of any state)
+  const renderSettingsOverlay = () => {
+    if (!isSettingsOpen) return null;
+    
+    return (
+      <SettingsMenu
+        settings={settings}
+        onUpdateSetting={updateSetting}
+        onClose={closeOverlay}
+      />
+    );
+  };
+  
+  // Render the pause overlay
+  const renderPauseOverlay = () => {
+    if (!isPaused) return null;
+    
+    return (
+      <PauseScreen
+        score={score}
+        level={level}
+        lives={lives}
+        onResume={closeOverlay}
+        onReturnToMenu={returnToMenu}
+        onOpenSettings={openSettings}
+      />
+    );
+  };
   
   // Render based on game state
   if (isMenu) {
@@ -88,67 +130,63 @@ const App = () => {
       <>
         <MainMenu
           onStartGame={handleStartGame}
-          onOpenSettings={() => setShowSettings(true)}
+          onOpenSettings={openSettings}
           onShowHighScores={handleShowHighScores}
           hasHighScores={highScores.length > 0}
         />
-        {showSettings && (
-          <SettingsMenu
-            settings={settings}
-            onUpdateSetting={updateSetting}
-            onClose={() => setShowSettings(false)}
-          />
-        )}
+        {renderSettingsOverlay()}
       </>
-    );
-  }
-  
-  if (isPaused) {
-    return (
-      <PauseScreen
-        score={score}
-        level={level}
-        lives={lives}
-        onResume={resumeGame}
-        onReturnToMenu={returnToMenu}
-      />
     );
   }
   
   if (isGameOver) {
     return (
-      <GameOverScreen
-        score={score}
-        level={level}
-        mode={mode}
-        isNewHighScore={isNewHighScore(score)}
-        topScores={getTopScores(5)}
-        onReturnToMenu={returnToMenu}
-      />
+      <>
+        <GameOverScreen
+          score={score}
+          level={level}
+          mode={mode}
+          isNewHighScore={isNewHighScore(score)}
+          topScores={getTopScores(5)}
+          onReturnToMenu={returnToMenu}
+        />
+        {renderSettingsOverlay()}
+      </>
     );
   }
   
   if (isPlaying) {
     return (
-      <GameCanvas
-        mode={mode}
-        score={score}
-        lives={lives}
-        level={level}
-        streak={streak}
-        settings={settings}
-        onUpdateSetting={updateSetting}
-        onAddScore={handleAddScore}
-        onLoseLife={loseLife}
-        onIncrementStreak={incrementStreak}
-        onResetStreak={resetStreak}
-        onGameOver={handleGameOver}
-      />
+      <>
+        <GameCanvas
+          mode={mode}
+          score={score}
+          lives={lives}
+          level={level}
+          streak={streak}
+          settings={settings}
+          learningIndex={learningIndex}
+          learningCompleted={learningCompleted}
+          unlockedCharacters={unlockedCharacters}
+          bombHistory={bombHistory}
+          onAddScore={handleAddScore}
+          onLoseLife={loseLife}
+          onIncrementStreak={incrementStreak}
+          onResetStreak={resetStreak}
+          onGameOver={handleGameOver}
+          onOpenSettings={openSettings}
+          onAdvanceLearning={advanceLearning}
+          onAddBombHistory={addBombHistory}
+          isPaused={isPaused}
+        />
+        {renderPauseOverlay()}
+        {renderSettingsOverlay()}
+      </>
     );
   }
   
   // Fallback (should never happen)
-  return <MainMenu onStartGame={handleStartGame} />;
+  return <MainMenu onStartGame={handleStartGame} onOpenSettings={openSettings} />;
 };
 
 export default App;

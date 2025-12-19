@@ -4,7 +4,7 @@ import { createBomb, getSpawnSettings, getPartialMatch } from '../utils/bomb.js'
 import { playMorseSequence } from '../utils/audio.js';
 import { useAudio } from '../hooks/useAudio.js';
 import Button from './Button.jsx';
-import SettingsMenu from './SettingsMenu.jsx';
+import BombTicker from './BombTicker.jsx';
 import { containerStyle, canvasStyle, instructionsStyle, buttonStyle, colors } from '../styles/theme.js';
 
 const GameCanvas = ({
@@ -14,20 +14,26 @@ const GameCanvas = ({
   level,
   streak,
   settings,
-  onUpdateSetting,
+  learningIndex,
+  learningCompleted,
+  unlockedCharacters,
+  bombHistory,
   onAddScore,
   onLoseLife,
   onIncrementStreak,
   onResetStreak,
   onGameOver,
-  onOpenSettings
+  onOpenSettings,
+  onAdvanceLearning,
+  onAddBombHistory,
+  isPaused
 }) => {
   const canvasRef = useRef(null);
   const gameLoopRef = useRef(null);
   const keyDownTimeRef = useRef(0);
   const inputTimeoutRef = useRef(null);
   const inputResetTimeoutRef = useRef(null);
-  const lastSpawnRef = useRef(Date.now() - 9999); // Spawn immediately
+  const lastSpawnRef = useRef(Date.now() - 9999);
   const bombsCountRef = useRef(0);
   const lastTapTimeRef = useRef(0);
   const pendingTapRef = useRef(null);
@@ -38,7 +44,6 @@ const GameCanvas = ({
   const [isKeyDown, setIsKeyDown] = useState(false);
   const [message, setMessage] = useState('');
   const [explodingLetter, setExplodingLetter] = useState(null);
-  const [showSettings, setShowSettings] = useState(false);
   
   const { initAudio, startInputTone, stopInputTone, playDahTone, cleanup: cleanupAudio } = useAudio(settings);
   
@@ -103,7 +108,7 @@ const GameCanvas = ({
     ctx.lineTo(width, height - 40);
     ctx.stroke();
     
-    // Draw bombs
+    // Draw bombs with simplified display
     bombs.forEach(bomb => {
       // Bomb glow
       const gradient = ctx.createRadialGradient(
@@ -140,51 +145,55 @@ const GameCanvas = ({
       ctx.fill();
       ctx.stroke();
       
-      // Bomb content
-      ctx.fillStyle = colors.primary;
-      ctx.font = 'bold 14px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      // Draw letter label at top (small)
+      if (bomb.letter && (bomb.decoded || mode !== GameMode.CALL_RESPONSE)) {
+        ctx.fillStyle = colors.primary;
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(bomb.letter, bomb.x + bomb.width/2, bomb.y + 5);
+      }
       
-      const displayContent = bomb.decoded ? bomb.content : '???';
-      ctx.fillText(displayContent, bomb.x + bomb.width/2, bomb.y + 20);
-      
-      // Draw morse pattern with highlighting
-      ctx.font = '18px "Courier New", monospace';
-      
+      // Draw centered morse code - LARGER and highlighting current element
       if (bomb.decoded || mode !== GameMode.CALL_RESPONSE) {
-        const elements = bomb.morse.split('');
-        let elementIndex = 0;
-        let xOffset = bomb.x + bomb.width/2 - (elements.length * 10);
+        const elements = bomb.morse.replace(/ /g, '').split('');
+        const fontSize = 28;
+        const spacing = 18;
+        const totalWidth = elements.length * spacing;
+        const startX = bomb.x + bomb.width/2 - totalWidth/2 + spacing/2;
+        const centerY = bomb.y + bomb.height/2 + 5;
+        
+        ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         
         elements.forEach((el, i) => {
-          if (el === ' ') {
-            xOffset += 10;
-            return;
-          }
+          const isPartialMatch = bomb.partialMatch !== undefined && i < bomb.partialMatch;
+          const isCurrentHighlight = i === bomb.currentElement;
           
-          const isPartialMatch = bomb.partialMatch !== undefined && elementIndex < bomb.partialMatch;
-          const isCurrentHighlight = i === bomb.highlighted;
-          const isPastHighlight = i < bomb.highlighted;
-          
+          // Determine color based on state
           if (isPartialMatch) {
             ctx.fillStyle = colors.highlight;
           } else if (isCurrentHighlight) {
             ctx.fillStyle = colors.warning;
-          } else if (isPastHighlight) {
-            ctx.fillStyle = colors.primaryDark;
+            // Add glow effect for current element
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = colors.warning;
           } else {
             ctx.fillStyle = colors.primary;
+            ctx.shadowBlur = 0;
           }
           
-          ctx.fillText(el, xOffset, bomb.y + 42);
-          xOffset += 20;
-          elementIndex++;
+          ctx.fillText(el, startX + i * spacing, centerY);
+          ctx.shadowBlur = 0; // Reset shadow
         });
       } else {
+        // Call/response mode - show "LISTEN" when not decoded
         ctx.fillStyle = colors.warning;
-        ctx.font = '12px "Courier New", monospace';
-        ctx.fillText('LISTEN...', bomb.x + bomb.width/2, bomb.y + 42);
+        ctx.font = 'bold 14px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LISTEN...', bomb.x + bomb.width/2, bomb.y + bomb.height/2);
       }
     });
     
@@ -215,7 +224,7 @@ const GameCanvas = ({
     ctx.textAlign = 'right';
     ctx.fillText(`SCORE: ${score}`, width - 20, height - 15);
     ctx.textAlign = 'left';
-    ctx.fillText(`LIVES: ${'♥'.repeat(lives)}${'♡'.repeat(3-lives)}`, 20, height - 15);
+    ctx.fillText(`LIVES: ${'♥'.repeat(lives)}${'♡'.repeat(Math.max(0, 3-lives))}`, 20, height - 15);
     ctx.textAlign = 'center';
     ctx.fillText(`LEVEL ${level} - ${mode.toUpperCase()}`, width/2, height - 15);
     
@@ -258,7 +267,7 @@ const GameCanvas = ({
     const inputStr = currentInput.join('');
     if (bombs.length === 0) return false;
     
-    // Find closest bomb (lowest y = closest to ground)
+    // Find closest bomb (highest y = closest to ground)
     const closestBomb = bombs.reduce((closest, current) => 
       current.y > closest.y ? current : closest
     );
@@ -285,7 +294,13 @@ const GameCanvas = ({
           id: Date.now()
         });
         setTimeout(() => setExplodingLetter(null), 2000);
+        
+        // Advance learning progression
+        onAdvanceLearning();
       }
+      
+      // Add to bomb history
+      onAddBombHistory(closestBomb.letter || closestBomb.content, closestBomb.morse, true);
       
       // Remove bomb and add score
       setBombs(prev => {
@@ -331,10 +346,13 @@ const GameCanvas = ({
     }
     
     return false;
-  }, [bombs, mode, settings.messageDisplayTime, onAddScore, onIncrementStreak]);
+  }, [bombs, mode, settings.messageDisplayTime, onAddScore, onIncrementStreak, onAdvanceLearning, onAddBombHistory]);
   
   // Handle input start (key down / mouse down)
   const handleInputStart = useCallback((e) => {
+    // Don't process input when paused
+    if (isPaused) return;
+    
     if (e.type === 'keydown') {
       if (e.code !== 'Space') return;
       if (e.repeat) return;
@@ -383,10 +401,13 @@ const GameCanvas = ({
     keyDownTimeRef.current = now;
     setIsKeyDown(true);
     startInputTone();
-  }, [initAudio, settings.useDoubleTap, settings.doubleTapWindow, startInputTone, stopInputTone, playDahTone]);
+  }, [isPaused, initAudio, settings.useDoubleTap, settings.doubleTapWindow, startInputTone, stopInputTone, playDahTone]);
   
   // Handle input end (key up / mouse up)
   const handleInputEnd = useCallback((e) => {
+    // Don't process input when paused
+    if (isPaused) return;
+    
     if (e.type === 'keyup') {
       if (e.code !== 'Space') return;
       e.preventDefault();
@@ -487,7 +508,7 @@ const GameCanvas = ({
       
       return newInput;
     });
-  }, [checkInput, settings, stopInputTone]);
+  }, [isPaused, checkInput, settings, stopInputTone]);
   
   // Input event listeners
   useEffect(() => {
@@ -502,7 +523,20 @@ const GameCanvas = ({
   
   // Game loop
   useEffect(() => {
+    // Don't run game loop when paused
+    if (isPaused) {
+      // Still draw so the canvas stays visible
+      draw();
+      return;
+    }
+    
     const { spawnInterval, maxBombs } = getSpawnSettings(mode, level, settings);
+    
+    const learningState = {
+      learningIndex,
+      learningCompleted,
+      unlockedCharacters
+    };
     
     const loop = () => {
       const now = Date.now();
@@ -511,20 +545,25 @@ const GameCanvas = ({
       if (now - lastSpawnRef.current > spawnInterval && bombsCountRef.current < maxBombs) {
         setBombs(prev => {
           if (prev.length < maxBombs) {
-            const newBomb = createBomb(mode, level, prev, streakRef.current);
+            const newBomb = createBomb(mode, level, prev, learningState);
             
-            // Play morse code for new bomb
+            // Play morse code for new bomb with element highlighting
             setTimeout(() => {
+              const morseElements = newBomb.morse.replace(/ /g, '').split('');
+              let elementIndex = 0;
+              
               playMorseSequence(newBomb.morse, (idx) => {
+                // Update currentElement for highlighting
                 setBombs(current => 
                   current.map(b => 
-                    b.id === newBomb.id ? { ...b, highlighted: idx } : b
+                    b.id === newBomb.id ? { ...b, currentElement: elementIndex++ } : b
                   )
                 );
               }, settings).then(() => {
+                // Clear highlight when done
                 setBombs(current => 
                   current.map(b => 
-                    b.id === newBomb.id ? { ...b, audioPlayed: true } : b
+                    b.id === newBomb.id ? { ...b, audioPlayed: true, currentElement: -1 } : b
                   )
                 );
               });
@@ -544,14 +583,14 @@ const GameCanvas = ({
         if (!canvas) return prev;
         
         const groundY = canvas.height - 40;
-        let bombHit = false;
+        let hitBomb = null;
         
         const updated = prev.map(bomb => ({
           ...bomb,
           y: bomb.y + bomb.speed
         })).filter(bomb => {
           if (bomb.y + bomb.height >= groundY) {
-            bombHit = true;
+            hitBomb = bomb;
             return false;
           }
           return true;
@@ -559,7 +598,10 @@ const GameCanvas = ({
         
         bombsCountRef.current = updated.length;
         
-        if (bombHit) {
+        if (hitBomb) {
+          // Add to bomb history as missed
+          onAddBombHistory(hitBomb.letter || hitBomb.content, hitBomb.morse, false);
+          
           onLoseLife();
           onResetStreak();
           setMessage('IMPACT!');
@@ -581,7 +623,7 @@ const GameCanvas = ({
         cancelAnimationFrame(gameLoopRef.current);
       }
     };
-  }, [mode, level, settings, draw, onLoseLife, onResetStreak]);
+  }, [isPaused, mode, level, settings, learningIndex, learningCompleted, unlockedCharacters, draw, onLoseLife, onResetStreak, onAddBombHistory]);
   
   // Check for game over
   useEffect(() => {
@@ -590,35 +632,46 @@ const GameCanvas = ({
     }
   }, [lives, onGameOver]);
   
+  // Get current bomb for ticker
+  const currentBomb = bombs.length > 0 
+    ? bombs.reduce((closest, current) => current.y > closest.y ? current : closest)
+    : null;
+  
   return (
-    <div style={containerStyle}>
+    <div style={{
+      ...containerStyle,
+      justifyContent: 'flex-start',
+      paddingTop: '20px'
+    }}>
       <canvas
         ref={canvasRef}
         width={400}
-        height={500}
+        height={450}
         style={canvasStyle}
         onMouseDown={handleInputStart}
         onMouseUp={handleInputEnd}
         onTouchStart={handleInputStart}
         onTouchEnd={handleInputEnd}
       />
+      
+      {/* Bomb ticker timeline */}
+      <div style={{ width: '400px', marginTop: '0' }}>
+        <BombTicker 
+          bombHistory={bombHistory}
+          currentBomb={currentBomb}
+          upcomingQueue={bombs.filter(b => b !== currentBomb)}
+        />
+      </div>
+      
       <div style={instructionsStyle}>
         SPACEBAR or CLICK to transmit | Short = DIT (.) | Long = DAH (-) | ESC to pause
       </div>
       <Button
         style={{ ...buttonStyle, marginTop: '10px', minWidth: '200px', fontSize: '14px', padding: '10px 20px' }}
-        onClick={() => setShowSettings(true)}
+        onClick={onOpenSettings}
       >
         Settings
       </Button>
-      
-      {showSettings && (
-        <SettingsMenu
-          settings={settings}
-          onUpdateSetting={onUpdateSetting}
-          onClose={() => setShowSettings(false)}
-        />
-      )}
     </div>
   );
 };

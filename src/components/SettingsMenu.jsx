@@ -1,23 +1,21 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import Button from './Button.jsx';
 import { titleStyle, buttonStyle, colors } from '../styles/theme.js';
 
 const SettingsMenu = ({ settings, onUpdateSetting, onClose }) => {
-  // Handle Escape key to close settings
-  useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.code === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
-  }, [onClose]);
-  
   const sliderStyle = { width: '100%' };
   const labelStyle = { display: 'block', marginBottom: '10px', color: colors.primary };
   const hintStyle = { fontSize: '11px', opacity: 0.6, marginTop: '5px' };
   const sectionStyle = { marginBottom: '20px' };
+  
+  // Handle close with proper event stopping
+  const handleClose = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    onClose();
+  };
   
   return (
     <div 
@@ -27,18 +25,18 @@ const SettingsMenu = ({ settings, onUpdateSetting, onClose }) => {
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+        backgroundColor: 'rgba(0, 0, 0, 0.9)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 1000,
+        zIndex: 1100, // Higher than pause screen
         overflow: 'auto',
         padding: '20px',
         boxSizing: 'border-box'
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          handleClose(e);
         }
       }}
     >
@@ -71,23 +69,34 @@ const SettingsMenu = ({ settings, onUpdateSetting, onClose }) => {
         }}>
           <div style={{ ...titleStyle, fontSize: '28px', margin: 0 }}>SETTINGS</div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
+            onMouseDown={(e) => e.stopPropagation()}
             style={{
               background: 'transparent',
               border: `2px solid ${colors.primary}`,
               color: colors.primary,
               fontSize: '24px',
-              width: '35px',
-              height: '35px',
+              width: '40px',
+              height: '40px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               padding: 0,
               lineHeight: 1,
-              fontFamily: 'monospace'
+              fontFamily: 'monospace',
+              transition: 'all 0.2s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.target.style.backgroundColor = colors.primary;
+              e.target.style.color = colors.background;
+            }}
+            onMouseLeave={(e) => {
+              e.target.style.backgroundColor = 'transparent';
+              e.target.style.color = colors.primary;
             }}
             aria-label="Close settings"
+            type="button"
           >
             ×
           </button>
@@ -431,7 +440,7 @@ const SettingsMenu = ({ settings, onUpdateSetting, onClose }) => {
         </div>
         <Button
           style={{ ...buttonStyle, width: '100%', marginTop: '10px' }}
-          onClick={onClose}
+          onClick={handleClose}
         >
           Close Settings
         </Button>
