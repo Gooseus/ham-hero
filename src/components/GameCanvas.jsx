@@ -109,60 +109,100 @@ const GameCanvas = ({
     ctx.lineTo(width, height - 40);
     ctx.stroke();
     
-    // Draw bombs with simplified display
-    bombs.forEach(bomb => {
-      // Bomb glow
-      const gradient = ctx.createRadialGradient(
-        bomb.x + bomb.width/2, bomb.y + bomb.height/2, 0,
-        bomb.x + bomb.width/2, bomb.y + bomb.height/2, bomb.width
-      );
-      gradient.addColorStop(0, 'rgba(255, 100, 0, 0.3)');
-      gradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(bomb.x - 20, bomb.y - 20, bomb.width + 40, bomb.height + 40);
+    // Helper function to draw a bomb shape (centered at origin for easy rotation)
+    const drawBombShape = (ctx, radius, rotation = 0) => {
+      ctx.save();
+      ctx.rotate(rotation);
       
-      // Bomb body
+      // Main bomb body (sphere)
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
       ctx.fillStyle = colors.dangerDark;
+      ctx.fill();
       ctx.strokeStyle = colors.danger;
       ctx.lineWidth = 2;
-      ctx.beginPath();
+      ctx.stroke();
       
-      // Draw rounded rectangle
-      const r = 8;
-      const x = bomb.x;
-      const y = bomb.y;
-      const w = bomb.width;
-      const h = bomb.height;
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
+      // Highlight/shine on bomb (3D effect)
+      ctx.beginPath();
+      ctx.arc(-radius * 0.3, -radius * 0.3, radius * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.fill();
+      
+      // Fuse cap (cylinder at top)
+      const capWidth = radius * 0.4;
+      const capHeight = radius * 0.25;
+      ctx.fillStyle = '#4a4a4a';
+      ctx.strokeStyle = '#666';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(-capWidth / 2, -radius - capHeight, capWidth, capHeight);
       ctx.fill();
       ctx.stroke();
       
-      // Draw letter label at top (small)
-      // if (bomb.letter && (bomb.decoded || mode !== GameMode.CALL_RESPONSE)) {
-      //   ctx.fillStyle = colors.primary;
-      //   ctx.font = 'bold 12px "Courier New", monospace';
-      //   ctx.textAlign = 'center';
-      //   ctx.textBaseline = 'top';
-      //   ctx.fillText(bomb.letter, bomb.x + bomb.width/2, bomb.y + 5);
-      // }
+      // Fuse rope (curvy line)
+      ctx.beginPath();
+      ctx.moveTo(0, -radius - capHeight);
+      ctx.quadraticCurveTo(radius * 0.3, -radius - capHeight - 10, radius * 0.15, -radius - capHeight - 20);
+      ctx.quadraticCurveTo(-radius * 0.1, -radius - capHeight - 28, radius * 0.1, -radius - capHeight - 35);
+      ctx.strokeStyle = '#8B4513';
+      ctx.lineWidth = 3;
+      ctx.stroke();
       
-      // Draw centered morse code - LARGER and highlighting current element
+      // Fuse spark/flame (animated based on time)
+      const sparkTime = Date.now() * 0.01;
+      const sparkSize = 4 + Math.sin(sparkTime) * 2;
+      const sparkX = radius * 0.1 + Math.sin(sparkTime * 2) * 2;
+      const sparkY = -radius - capHeight - 35;
+      
+      // Outer glow
+      const sparkGradient = ctx.createRadialGradient(sparkX, sparkY, 0, sparkX, sparkY, sparkSize * 3);
+      sparkGradient.addColorStop(0, 'rgba(255, 200, 50, 0.8)');
+      sparkGradient.addColorStop(0.5, 'rgba(255, 100, 0, 0.4)');
+      sparkGradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+      ctx.beginPath();
+      ctx.arc(sparkX, sparkY, sparkSize * 3, 0, Math.PI * 2);
+      ctx.fillStyle = sparkGradient;
+      ctx.fill();
+      
+      // Inner bright spark
+      ctx.beginPath();
+      ctx.arc(sparkX, sparkY, sparkSize, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      
+      ctx.restore();
+    };
+    
+    // Draw bombs
+    bombs.forEach(bomb => {
+      const centerX = bomb.x + bomb.width / 2;
+      const centerY = bomb.y + bomb.height / 2;
+      const radius = Math.min(bomb.width, bomb.height) / 2;
+      const rotation = bomb.rotation || 0;
+      
+      // Bomb glow (drawn before transform)
+      const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius * 1.5);
+      gradient.addColorStop(0, 'rgba(255, 100, 0, 0.3)');
+      gradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Draw bomb shape (translate to center for rotation)
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      drawBombShape(ctx, radius, rotation);
+      ctx.restore();
+      
+      // Draw morse code on top of bomb (not rotated for readability)
       if (bomb.decoded || mode !== GameMode.CALL_RESPONSE) {
         const elements = toDisplayMorse(bomb.morse.replace(/ /g, '')).split('');
         const fontSize = 38;
         const spacing = 24;
         const totalWidth = elements.length * spacing;
-        const startX = bomb.x + bomb.width/2 - totalWidth/2 + spacing/2;
-        const centerY = bomb.y + bomb.height/2;
+        const startX = centerX - totalWidth / 2 + spacing / 2;
         
         ctx.font = `bold ${fontSize}px "Courier New", monospace`;
         ctx.textAlign = 'center';
@@ -177,7 +217,6 @@ const GameCanvas = ({
             ctx.fillStyle = colors.highlight;
           } else if (isCurrentHighlight) {
             ctx.fillStyle = colors.warning;
-            // Add glow effect for current element
             ctx.shadowBlur = 15;
             ctx.shadowColor = colors.warning;
           } else {
@@ -186,7 +225,7 @@ const GameCanvas = ({
           }
           
           ctx.fillText(el, startX + i * spacing, centerY);
-          ctx.shadowBlur = 0; // Reset shadow
+          ctx.shadowBlur = 0;
         });
       } else {
         // Call/response mode - show "LISTEN" when not decoded
@@ -194,7 +233,7 @@ const GameCanvas = ({
         ctx.font = 'bold 14px "Courier New", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('LISTEN...', bomb.x + bomb.width/2, bomb.y + bomb.height/2);
+        ctx.fillText('LISTEN...', centerX, centerY);
       }
     });
     
@@ -588,7 +627,8 @@ const GameCanvas = ({
         
         const updated = prev.map(bomb => ({
           ...bomb,
-          y: bomb.y + bomb.speed
+          y: bomb.y + bomb.speed,
+          rotation: (bomb.rotation || 0) + (bomb.rotationSpeed || 0)
         })).filter(bomb => {
           if (bomb.y + bomb.height >= groundY) {
             hitBomb = bomb;

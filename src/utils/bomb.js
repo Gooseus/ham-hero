@@ -131,22 +131,31 @@ export const createBomb = (mode, level, existingBombs = [], learningState = {}) 
   const recentContent = existingBombs.map(b => b.content);
   const { content, morse, letter } = generateBombContent(mode, level, recentContent, learningState);
   
+  // Size based on morse code length (more elements = bigger bomb)
+  const morseLength = morse.replace(/ /g, '').length;
+  const baseSize = 70;
+  const sizeBonus = Math.min(morseLength * 8, 50);
+  const size = baseSize + sizeBonus;
+  
   return {
     id: Date.now() + Math.random(),
     content,
     morse,
     letter,
-    y: 0,
-    x: 100 + Math.random() * 200,
+    y: -size, // Start above screen (accounting for fuse)
+    x: 80 + Math.random() * 220,
     speed: 0.3 + (level * 0.05),
-    width: 100,
-    height: 40, 
+    width: size,
+    height: size,
     played: false,
     highlighted: -1,
     currentElement: -1, // Track which element is currently being played
     decoded: mode === GameMode.CALL_RESPONSE ? false : true,
     audioPlayed: false,
-    partialMatch: 0
+    partialMatch: 0,
+    // Rotation properties
+    rotation: (Math.random() - 0.5) * 0.3, // Initial slight random tilt (-0.15 to 0.15 radians)
+    rotationSpeed: (Math.random() - 0.5) * 0.002 // Gentle wobble speed
   };
 };
 
