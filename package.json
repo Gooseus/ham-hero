@@ -2,7 +2,7 @@
   "name": "morse-hero",
   "version": "1.0.0",
   "description": "A morse code learning game where you defuse bombs by transmitting the correct code",
-  "main": "morse-hero.jsx",
+  "main": "src/index.jsx",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
