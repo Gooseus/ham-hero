@@ -45,6 +45,145 @@ const GameCanvas = ({
   const [isKeyDown, setIsKeyDown] = useState(false);
   const [message, setMessage] = useState('');
   const [explodingLetter, setExplodingLetter] = useState(null);
+  const [particles, setParticles] = useState([]);
+  const [buildings, setBuildings] = useState([]);
+  
+  // Initialize buildings on mount
+  useEffect(() => {
+    const canvasWidth = 400;
+    const groundY = 450 - 40;
+    const newBuildings = [];
+    
+    for (let x = 0; x < canvasWidth; x += 35) {
+      const buildingWidth = 25 + Math.random() * 10;
+      const buildingHeight = 40 + Math.random() * 60;
+      newBuildings.push({
+        id: x,
+        x: x,
+        width: buildingWidth,
+        height: buildingHeight,
+        y: groundY - buildingHeight,
+        damage: 0, // 0 = intact, 1 = damaged, 2 = destroyed
+        fires: [], // Active fire positions
+        color: `hsl(${200 + Math.random() * 40}, 20%, ${15 + Math.random() * 10}%)`,
+        windowRows: Math.floor(buildingHeight / 15),
+        windowCols: Math.floor(buildingWidth / 8),
+      });
+    }
+    setBuildings(newBuildings);
+  }, []);
+  
+  // Spawn smoke particles (for defuse)
+  const spawnSmoke = useCallback((x, y, count = 15) => {
+    const newParticles = [];
+    for (let i = 0; i < count; i++) {
+      newParticles.push({
+        id: Date.now() + Math.random(),
+        type: 'smoke',
+        x: x + (Math.random() - 0.5) * 30,
+        y: y,
+        vx: (Math.random() - 0.5) * 1,
+        vy: -1 - Math.random() * 2,
+        size: 10 + Math.random() * 15,
+        alpha: 0.6 + Math.random() * 0.3,
+        life: 1,
+        decay: 0.008 + Math.random() * 0.005,
+        color: `hsl(120, 50%, ${60 + Math.random() * 20}%)` // Green smoke for defuse
+      });
+    }
+    setParticles(prev => [...prev, ...newParticles]);
+  }, []);
+  
+  // Spawn explosion particles (for impact)
+  const spawnExplosion = useCallback((x, y, count = 40) => {
+    const newParticles = [];
+    
+    // Main explosion burst
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+      const speed = 2 + Math.random() * 4;
+      newParticles.push({
+        id: Date.now() + Math.random(),
+        type: 'explosion',
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        size: 5 + Math.random() * 10,
+        alpha: 1,
+        life: 1,
+        decay: 0.02 + Math.random() * 0.01,
+        color: `hsl(${20 + Math.random() * 30}, 100%, ${50 + Math.random() * 30}%)` // Orange/red
+      });
+    }
+    
+    // Debris particles
+    for (let i = 0; i < 20; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1 + Math.random() * 3;
+      newParticles.push({
+        id: Date.now() + Math.random(),
+        type: 'debris',
+        x: x + (Math.random() - 0.5) * 20,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: -2 - Math.random() * 4,
+        size: 2 + Math.random() * 4,
+        alpha: 1,
+        life: 1,
+        decay: 0.015,
+        gravity: 0.15,
+        color: '#333'
+      });
+    }
+    
+    // Shockwave ring
+    newParticles.push({
+      id: Date.now() + Math.random(),
+      type: 'shockwave',
+      x: x,
+      y: y,
+      size: 10,
+      maxSize: 80,
+      alpha: 0.8,
+      life: 1,
+      decay: 0.04
+    });
+    
+    setParticles(prev => [...prev, ...newParticles]);
+  }, []);
+  
+  // Damage a building near impact point
+  const damageBuilding = useCallback((impactX) => {
+    setBuildings(prev => {
+      // Find closest building to impact
+      let closest = null;
+      let closestDist = Infinity;
+      
+      prev.forEach(b => {
+        const dist = Math.abs((b.x + b.width / 2) - impactX);
+        if (dist < closestDist && b.damage < 2) {
+          closestDist = dist;
+          closest = b;
+        }
+      });
+      
+      if (!closest) return prev;
+      
+      return prev.map(b => {
+        if (b.id === closest.id) {
+          const newDamage = Math.min(b.damage + 1, 2);
+          // Add fires when damaged
+          const newFires = newDamage > 0 ? [
+            ...b.fires,
+            { x: Math.random() * b.width, y: Math.random() * b.height * 0.5, size: 8 + Math.random() * 8 }
+          ] : b.fires;
+          return { ...b, damage: newDamage, fires: newFires };
+        }
+        return b;
+      });
+    });
+  }, []);
   
   const { initAudio, startInputTone, stopInputTone, playDahTone, cleanup: cleanupAudio } = useAudio(settings);
   
@@ -86,28 +225,118 @@ const GameCanvas = ({
       ctx.stroke();
     }
     
-    // Draw ground/city silhouette
-    ctx.fillStyle = colors.backgroundLight;
-    ctx.beginPath();
-    ctx.moveTo(0, height - 40);
-    for (let x = 0; x < width; x += 30) {
-      const buildingHeight = 20 + Math.sin(x * 0.1) * 15 + Math.random() * 5;
-      ctx.lineTo(x, height - 40 - buildingHeight);
-      ctx.lineTo(x + 20, height - 40 - buildingHeight);
-    }
-    ctx.lineTo(width, height - 40);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
-    ctx.closePath();
-    ctx.fill();
+    // Draw buildings (destructible city)
+    const groundY = height - 40;
+    buildings.forEach(building => {
+      const { x, width: bw, height: bh, y: by, damage, fires, color, windowRows, windowCols } = building;
+      
+      if (damage >= 2) {
+        // Destroyed - draw rubble
+        ctx.fillStyle = '#1a1a1a';
+        ctx.beginPath();
+        ctx.moveTo(x, groundY);
+        for (let rx = 0; rx < bw; rx += 5) {
+          const rubbleHeight = 5 + Math.random() * 10;
+          ctx.lineTo(x + rx, groundY - rubbleHeight);
+        }
+        ctx.lineTo(x + bw, groundY);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Draw building
+        const buildingColor = damage === 1 ? '#1a1a1a' : color;
+        ctx.fillStyle = buildingColor;
+        ctx.fillRect(x, by, bw, bh);
+        
+        // Building outline
+        ctx.strokeStyle = damage === 1 ? '#333' : '#2a3a2a';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, by, bw, bh);
+        
+        // Windows
+        const windowSize = 4;
+        const windowSpacingX = bw / (windowCols + 1);
+        const windowSpacingY = bh / (windowRows + 1);
+        
+        for (let row = 1; row <= windowRows; row++) {
+          for (let col = 1; col <= windowCols; col++) {
+            const wx = x + col * windowSpacingX - windowSize / 2;
+            const wy = by + row * windowSpacingY - windowSize / 2;
+            
+            // Some windows lit, some dark
+            const isLit = damage === 0 && Math.sin(wx * 0.5 + wy * 0.3) > 0;
+            ctx.fillStyle = isLit ? 'rgba(255, 255, 150, 0.6)' : 'rgba(0, 0, 0, 0.5)';
+            ctx.fillRect(wx, wy, windowSize, windowSize);
+          }
+        }
+        
+        // Damage cracks
+        if (damage === 1) {
+          ctx.strokeStyle = '#444';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x + bw * 0.3, by);
+          ctx.lineTo(x + bw * 0.4, by + bh * 0.4);
+          ctx.lineTo(x + bw * 0.2, by + bh);
+          ctx.stroke();
+        }
+      }
+      
+      // Draw fires
+      fires.forEach((fire, fi) => {
+        const fireTime = Date.now() * 0.005 + fi;
+        const flicker = Math.sin(fireTime * 3) * 0.3 + 0.7;
+        const fireX = x + fire.x;
+        const fireY = by + fire.y;
+        
+        // Fire glow
+        const fireGradient = ctx.createRadialGradient(fireX, fireY, 0, fireX, fireY, fire.size * 2);
+        fireGradient.addColorStop(0, `rgba(255, 150, 50, ${0.4 * flicker})`);
+        fireGradient.addColorStop(1, 'rgba(255, 50, 0, 0)');
+        ctx.fillStyle = fireGradient;
+        ctx.beginPath();
+        ctx.arc(fireX, fireY, fire.size * 2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Fire core
+        ctx.fillStyle = `rgba(255, ${200 + Math.sin(fireTime * 5) * 55}, 50, ${flicker})`;
+        ctx.beginPath();
+        ctx.arc(fireX, fireY - Math.sin(fireTime * 2) * 3, fire.size * flicker, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
     
     // Draw ground line
     ctx.strokeStyle = colors.primary;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, height - 40);
-    ctx.lineTo(width, height - 40);
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(width, groundY);
     ctx.stroke();
+    
+    // Draw particles
+    particles.forEach(p => {
+      if (p.type === 'smoke') {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = p.color.replace(')', `, ${p.alpha * p.life})`).replace('hsl', 'hsla');
+        ctx.fill();
+      } else if (p.type === 'explosion') {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        ctx.fillStyle = p.color.replace(')', `, ${p.alpha * p.life})`).replace('hsl', 'hsla');
+        ctx.fill();
+      } else if (p.type === 'debris') {
+        ctx.fillStyle = `rgba(50, 50, 50, ${p.life})`;
+        ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+      } else if (p.type === 'shockwave') {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 200, 100, ${p.alpha * p.life})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    });
     
     // Helper function to draw a bomb shape (centered at origin for easy rotation)
     const drawBombShape = (ctx, radius, rotation = 0) => {
@@ -300,7 +529,7 @@ const GameCanvas = ({
       ctx.fillText(explodingLetter.letter, explodingLetter.x, explodingLetter.y + yOffset);
       ctx.restore();
     }
-  }, [bombs, input, isKeyDown, score, lives, level, mode, message, streak, explodingLetter]);
+  }, [bombs, input, isKeyDown, score, lives, level, mode, message, streak, explodingLetter, particles, buildings]);
   
   // Check if input matches a bomb
   const checkInput = useCallback((currentInput) => {
@@ -341,6 +570,13 @@ const GameCanvas = ({
       
       // Add to bomb history
       onAddBombHistory(closestBomb.letter || closestBomb.content, closestBomb.morse, true);
+      
+      // Spawn smoke effect at bomb location
+      spawnSmoke(
+        closestBomb.x + closestBomb.width / 2,
+        closestBomb.y + closestBomb.height / 2,
+        20
+      );
       
       // Remove bomb and add score
       setBombs(prev => {
@@ -386,7 +622,7 @@ const GameCanvas = ({
     }
     
     return false;
-  }, [bombs, mode, settings.messageDisplayTime, onAddScore, onIncrementStreak, onAdvanceLearning, onAddBombHistory]);
+  }, [bombs, mode, settings.messageDisplayTime, onAddScore, onIncrementStreak, onAdvanceLearning, onAddBombHistory, spawnSmoke]);
   
   // Handle input start (key down / mouse down)
   const handleInputStart = useCallback((e) => {
@@ -640,6 +876,14 @@ const GameCanvas = ({
         bombsCountRef.current = updated.length;
         
         if (hitBomb) {
+          // Spawn explosion at impact point
+          const impactX = hitBomb.x + hitBomb.width / 2;
+          const impactY = groundY;
+          spawnExplosion(impactX, impactY, 50);
+          
+          // Damage nearby building
+          damageBuilding(impactX);
+          
           // Add to bomb history as missed
           onAddBombHistory(hitBomb.letter || hitBomb.content, hitBomb.morse, false);
           
@@ -653,6 +897,47 @@ const GameCanvas = ({
         return updated;
       });
       
+      // Update particles
+      setParticles(prev => {
+        return prev
+          .map(p => {
+            if (p.type === 'smoke') {
+              return {
+                ...p,
+                x: p.x + p.vx,
+                y: p.y + p.vy,
+                size: p.size + 0.3,
+                life: p.life - p.decay
+              };
+            } else if (p.type === 'explosion') {
+              return {
+                ...p,
+                x: p.x + p.vx,
+                y: p.y + p.vy,
+                vx: p.vx * 0.95,
+                vy: p.vy * 0.95,
+                life: p.life - p.decay
+              };
+            } else if (p.type === 'debris') {
+              return {
+                ...p,
+                x: p.x + p.vx,
+                y: p.y + p.vy,
+                vy: p.vy + (p.gravity || 0.1),
+                life: p.life - p.decay
+              };
+            } else if (p.type === 'shockwave') {
+              return {
+                ...p,
+                size: Math.min(p.size + 4, p.maxSize),
+                life: p.life - p.decay
+              };
+            }
+            return p;
+          })
+          .filter(p => p.life > 0);
+      });
+      
       draw();
       gameLoopRef.current = requestAnimationFrame(loop);
     };
@@ -664,7 +949,7 @@ const GameCanvas = ({
         cancelAnimationFrame(gameLoopRef.current);
       }
     };
-  }, [isPaused, mode, level, settings, learningIndex, learningCompleted, unlockedCharacters, draw, onLoseLife, onResetStreak, onAddBombHistory]);
+  }, [isPaused, mode, level, settings, learningIndex, learningCompleted, unlockedCharacters, draw, onLoseLife, onResetStreak, onAddBombHistory, spawnExplosion, damageBuilding]);
   
   // Check for game over
   useEffect(() => {
