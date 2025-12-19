@@ -1,5 +1,6 @@
 import React from 'react';
 import { colors } from '../styles/theme.js';
+import { toDisplayMorse } from '../constants/morse.js';
 
 const BombTicker = ({ bombHistory, currentBomb, upcomingQueue = [] }) => {
   const tickerStyle = {
@@ -75,7 +76,7 @@ const BombTicker = ({ bombHistory, currentBomb, upcomingQueue = [] }) => {
             ...morseStyle,
             color: item.defused ? colors.primary : colors.danger
           }}>
-            {item.morse}
+            {toDisplayMorse(item.morse)}
           </span>
           <span style={{
             fontSize: '8px',
@@ -113,7 +114,7 @@ const BombTicker = ({ bombHistory, currentBomb, upcomingQueue = [] }) => {
             ...morseStyle,
             color: colors.warning
           }}>
-            {currentBomb.morse}
+            {toDisplayMorse(currentBomb.morse)}
           </span>
           <span style={{
             fontSize: '8px',
@@ -151,7 +152,7 @@ const BombTicker = ({ bombHistory, currentBomb, upcomingQueue = [] }) => {
             ...morseStyle,
             color: colors.highlight
           }}>
-            {item.morse}
+            {toDisplayMorse(item.morse)}
           </span>
           <span style={{
             fontSize: '8px',

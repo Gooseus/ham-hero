@@ -6,6 +6,7 @@ import { useAudio } from '../hooks/useAudio.js';
 import Button from './Button.jsx';
 import BombTicker from './BombTicker.jsx';
 import { containerStyle, canvasStyle, instructionsStyle, buttonStyle, colors } from '../styles/theme.js';
+import { toDisplayMorse, DIT_SYMBOL, DAH_SYMBOL } from '../constants/morse.js';
 
 const GameCanvas = ({
   mode,
@@ -146,22 +147,22 @@ const GameCanvas = ({
       ctx.stroke();
       
       // Draw letter label at top (small)
-      if (bomb.letter && (bomb.decoded || mode !== GameMode.CALL_RESPONSE)) {
-        ctx.fillStyle = colors.primary;
-        ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(bomb.letter, bomb.x + bomb.width/2, bomb.y + 5);
-      }
+      // if (bomb.letter && (bomb.decoded || mode !== GameMode.CALL_RESPONSE)) {
+      //   ctx.fillStyle = colors.primary;
+      //   ctx.font = 'bold 12px "Courier New", monospace';
+      //   ctx.textAlign = 'center';
+      //   ctx.textBaseline = 'top';
+      //   ctx.fillText(bomb.letter, bomb.x + bomb.width/2, bomb.y + 5);
+      // }
       
       // Draw centered morse code - LARGER and highlighting current element
       if (bomb.decoded || mode !== GameMode.CALL_RESPONSE) {
-        const elements = bomb.morse.replace(/ /g, '').split('');
-        const fontSize = 28;
-        const spacing = 18;
+        const elements = toDisplayMorse(bomb.morse.replace(/ /g, '')).split('');
+        const fontSize = 38;
+        const spacing = 24;
         const totalWidth = elements.length * spacing;
         const startX = bomb.x + bomb.width/2 - totalWidth/2 + spacing/2;
-        const centerY = bomb.y + bomb.height/2 + 5;
+        const centerY = bomb.y + bomb.height/2;
         
         ctx.font = `bold ${fontSize}px "Courier New", monospace`;
         ctx.textAlign = 'center';
@@ -201,7 +202,7 @@ const GameCanvas = ({
     ctx.fillStyle = colors.primary;
     ctx.font = '24px "Courier New", monospace';
     ctx.textAlign = 'left';
-    const inputDisplay = input.join(' ') + (isKeyDown ? '_' : '');
+    const inputDisplay = toDisplayMorse(input.join(' ')) + (isKeyDown ? '_' : '');
     ctx.fillText('TX: ' + inputDisplay, 20, 30);
     
     // Draw key indicator
@@ -664,7 +665,7 @@ const GameCanvas = ({
       </div>
       
       <div style={instructionsStyle}>
-        SPACEBAR or CLICK to transmit | Short = DIT (.) | Long = DAH (-) | ESC to pause
+        SPACEBAR or CLICK to transmit | Short = DIT ({DIT_SYMBOL}) | Long = DAH ({DAH_SYMBOL}) | ESC to pause
       </div>
       <Button
         style={{ ...buttonStyle, marginTop: '10px', minWidth: '200px', fontSize: '14px', padding: '10px 20px' }}

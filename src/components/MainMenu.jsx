@@ -10,6 +10,7 @@ import {
   instructionsStyle,
   buttonStyle
 } from '../styles/theme.js';
+import { DIT_SYMBOL, DAH_SYMBOL } from '../constants/morse.js';
 
 const MainMenu = ({ 
   onStartGame, 
@@ -46,7 +47,7 @@ const MainMenu = ({
       
       <div style={instructionsStyle}>
         Hold SPACEBAR or CLICK to transmit<br/>
-        Short press = DIT (.) | Long press = DAH (-)<br/>
+        Short press = DIT ({DIT_SYMBOL}) | Long press = DAH ({DAH_SYMBOL})<br/>
         Match the morse code to defuse the bomb!
       </div>
       

@@ -139,8 +139,8 @@ export const createBomb = (mode, level, existingBombs = [], learningState = {}) 
     y: 0,
     x: 100 + Math.random() * 200,
     speed: 0.3 + (level * 0.05),
-    width: 120,
-    height: 80,  // Taller to accommodate centered morse
+    width: 100,
+    height: 40, 
     played: false,
     highlighted: -1,
     currentElement: -1, // Track which element is currently being played

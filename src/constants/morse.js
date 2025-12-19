@@ -1,3 +1,28 @@
+// Display symbols for morse code (change these to customize appearance)
+// Using bullet (•) instead of period (.) for better vertical centering with dash
+export const DIT_SYMBOL = '•';  // alternatives: '·' (middle dot), '●' (black circle), '.' (period)
+export const DAH_SYMBOL = '−';  // alternatives: '-' (hyphen), '—' (em dash), '–' (en dash)
+
+// Internal representation (don't change these - used for logic)
+export const DIT_INTERNAL = '.';
+export const DAH_INTERNAL = '-';
+
+// Convert internal morse representation to display symbols
+export const toDisplayMorse = (morseStr) => {
+  return morseStr
+    .replace(/\./g, DIT_SYMBOL)
+    .replace(/-/g, DAH_SYMBOL);
+};
+
+// Convert display morse back to internal representation (for comparisons)
+export const toInternalMorse = (displayStr) => {
+  const ditRegex = new RegExp(DIT_SYMBOL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+  const dahRegex = new RegExp(DAH_SYMBOL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+  return displayStr
+    .replace(ditRegex, DIT_INTERNAL)
+    .replace(dahRegex, DAH_INTERNAL);
+};
+
 // Morse code dictionary - verified against ITU-R M.1677-1 standard
 export const MORSE_CODE = {
   // Letters (A-Z)
