@@ -1,0 +1,28 @@
+{
+  "name": "morse-hero",
+  "version": "1.0.0",
+  "description": "A morse code learning game where you defuse bombs by transmitting the correct code",
+  "main": "morse-hero.jsx",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "morse-code",
+    "game",
+    "learning",
+    "react"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.2.1",
+    "vite": "^5.0.8"
+  }
+}
+
