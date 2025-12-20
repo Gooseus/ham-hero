@@ -16,6 +16,227 @@ export const drawScanlines = (ctx, width, height) => {
   }
 };
 
+// Track transmission state for radio wave animation
+let lastTransmitTime = 0;
+let waveSpawnTimes = [];
+
+/**
+ * Draw a radio tower in the center behind buildings
+ */
+export const drawRadioTower = (ctx, width, groundY, isTransmitting = false) => {
+  const centerX = width / 2;
+  const towerHeight = 250;
+  const baseWidth = 60;
+  const topWidth = 10;
+  const towerTop = groundY - towerHeight;
+  
+  // Tower color scheme
+  const towerColor = '#2a3a2a';
+  const towerHighlight = '#3a4a3a';
+  const warningLightColor = '#ff3030';
+  const transmitLightColor = '#00ff88';
+  
+  ctx.save();
+  
+  const now = Date.now();
+  
+  // Spawn new waves when transmission starts or continues
+  if (isTransmitting) {
+    // Spawn a wave immediately on first press, then every 150ms while held
+    if (now - lastTransmitTime > 150) {
+      waveSpawnTimes.push(now);
+      lastTransmitTime = now;
+    }
+  }
+  
+  // Clean up old waves (older than 600ms)
+  waveSpawnTimes = waveSpawnTimes.filter(t => now - t < 600);
+  
+  // Antenna dimensions - taller mast with transmission light at top
+  const mainMastHeight = 25;
+  const transmitPoleHeight = 20; // Extra height for transmission light
+  const mainMastTop = towerTop - mainMastHeight;
+  const transmitLightY = mainMastTop - transmitPoleHeight;
+  
+  // Draw radio waves (draw first so they appear behind tower)
+  // Waves persist briefly after key release so DITs are visible
+  if (waveSpawnTimes.length > 0) {
+    const maxRadius = 100;
+    const waveDuration = 500;
+    
+    waveSpawnTimes.forEach(spawnTime => {
+      const age = now - spawnTime;
+      const progress = Math.min(age / waveDuration, 1);
+      const radius = 8 + progress * maxRadius; // Start at radius 8 so it's visible immediately
+      const alpha = (1 - progress) * 0.7;
+      
+      if (alpha > 0.05) {
+        ctx.strokeStyle = `rgba(0, 255, 136, ${alpha})`;
+        ctx.lineWidth = Math.max(1, 2.5 - progress * 2);
+        ctx.beginPath();
+        ctx.arc(centerX, transmitLightY, radius, Math.PI * 1.1, Math.PI * 1.9, true);
+        ctx.stroke();
+      }
+    });
+  }
+  
+  // Draw main tower structure (tapered lattice)
+  ctx.strokeStyle = towerColor;
+  ctx.lineWidth = 2;
+  
+  // Left and right edges (tapered)
+  const leftBase = centerX - baseWidth / 2;
+  const rightBase = centerX + baseWidth / 2;
+  const leftTop = centerX - topWidth / 2;
+  const rightTop = centerX + topWidth / 2;
+  
+  // Main vertical edges
+  ctx.beginPath();
+  ctx.moveTo(leftBase, groundY);
+  ctx.lineTo(leftTop, towerTop);
+  ctx.stroke();
+  
+  ctx.beginPath();
+  ctx.moveTo(rightBase, groundY);
+  ctx.lineTo(rightTop, towerTop);
+  ctx.stroke();
+  
+  // Cross bracing (X pattern lattice)
+  const segments = 8;
+  for (let i = 0; i < segments; i++) {
+    const t1 = i / segments;
+    const t2 = (i + 1) / segments;
+    
+    // Interpolate width at each level
+    const left1 = leftBase + (leftTop - leftBase) * t1;
+    const right1 = rightBase + (rightTop - rightBase) * t1;
+    const left2 = leftBase + (leftTop - leftBase) * t2;
+    const right2 = rightBase + (rightTop - rightBase) * t2;
+    
+    const y1 = groundY - towerHeight * t1;
+    const y2 = groundY - towerHeight * t2;
+    
+    // Horizontal bar at each level
+    ctx.beginPath();
+    ctx.moveTo(left1, y1);
+    ctx.lineTo(right1, y1);
+    ctx.stroke();
+    
+    // X bracing
+    ctx.strokeStyle = towerHighlight;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left1, y1);
+    ctx.lineTo(right2, y2);
+    ctx.stroke();
+    
+    ctx.beginPath();
+    ctx.moveTo(right1, y1);
+    ctx.lineTo(left2, y2);
+    ctx.stroke();
+    
+    ctx.strokeStyle = towerColor;
+    ctx.lineWidth = 2;
+  }
+  
+  // Top horizontal bar
+  ctx.beginPath();
+  ctx.moveTo(leftTop, towerTop);
+  ctx.lineTo(rightTop, towerTop);
+  ctx.stroke();
+  
+  // Main antenna mast (shorter, holds warning light)
+  ctx.strokeStyle = towerColor;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(centerX, towerTop);
+  ctx.lineTo(centerX, mainMastTop);
+  ctx.stroke();
+  
+  // Small cross-arms on main mast
+  ctx.lineWidth = 2;
+  const armY = towerTop - mainMastHeight * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 8, armY);
+  ctx.lineTo(centerX + 8, armY);
+  ctx.stroke();
+  
+  // Transmission pole (thinner, extends higher)
+  ctx.strokeStyle = isTransmitting ? '#4a5a4a' : towerColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(centerX, mainMastTop);
+  ctx.lineTo(centerX, transmitLightY);
+  ctx.stroke();
+  
+  // Small cross-arms near transmission light
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 5, transmitLightY + 6);
+  ctx.lineTo(centerX + 5, transmitLightY + 6);
+  ctx.stroke();
+  
+  // Blinking red warning light (aviation light - on main mast top)
+  const time = now * 0.003;
+  const warningLightOn = Math.sin(time) > 0.3;
+  const warningLightY = mainMastTop;
+  
+  if (warningLightOn) {
+    // Glow effect for warning light
+    const glowGradient = ctx.createRadialGradient(
+      centerX, warningLightY, 0,
+      centerX, warningLightY, 12
+    );
+    glowGradient.addColorStop(0, 'rgba(255, 50, 50, 0.6)');
+    glowGradient.addColorStop(0.5, 'rgba(255, 0, 0, 0.2)');
+    glowGradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+    ctx.fillStyle = glowGradient;
+    ctx.beginPath();
+    ctx.arc(centerX, warningLightY, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  // Warning light bulb
+  ctx.fillStyle = warningLightOn ? warningLightColor : '#661010';
+  ctx.beginPath();
+  ctx.arc(centerX, warningLightY, 3, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Transmission light at very top (green, only when transmitting)
+  if (isTransmitting) {
+    // Strong glow effect for transmission
+    const txGlow = ctx.createRadialGradient(
+      centerX, transmitLightY, 0,
+      centerX, transmitLightY, 25
+    );
+    txGlow.addColorStop(0, 'rgba(0, 255, 136, 0.9)');
+    txGlow.addColorStop(0.3, 'rgba(0, 255, 100, 0.5)');
+    txGlow.addColorStop(0.6, 'rgba(0, 200, 80, 0.2)');
+    txGlow.addColorStop(1, 'rgba(0, 150, 50, 0)');
+    ctx.fillStyle = txGlow;
+    ctx.beginPath();
+    ctx.arc(centerX, transmitLightY, 25, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Transmission light bulb (bright)
+    ctx.fillStyle = transmitLightColor;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = transmitLightColor;
+    ctx.beginPath();
+    ctx.arc(centerX, transmitLightY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  } else {
+    // Transmission light off (dim)
+    ctx.fillStyle = '#103322';
+    ctx.beginPath();
+    ctx.arc(centerX, transmitLightY, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  ctx.restore();
+};
+
 /**
  * Draw a single building
  */
@@ -291,8 +512,8 @@ export const drawBomb = (ctx, bomb, mode) => {
   // Draw morse code on top of bomb (not rotated for readability)
   if (bomb.decoded || mode !== GameMode.CALL_RESPONSE) {
     const elements = toDisplayMorse(bomb.morse.replace(/ /g, '')).split('');
-    const fontSize = 38;
-    const spacing = 24;
+    const fontSize = 28;
+    const spacing = 18;
     const totalWidth = elements.length * spacing;
     const startX = centerX - totalWidth / 2 + spacing / 2;
     

@@ -22,6 +22,7 @@ export const GameMode = {
 
 // Learning mode progression sequence
 // Ordered from easiest (shortest/most common) to hardest
+// Focuses on alphabet and numbers only - prosigns are for advanced modes
 export const LEARNING_SEQUENCE = [
   // Phase 1: Single-element letters (easiest)
   'E', 'T',
@@ -31,10 +32,8 @@ export const LEARNING_SEQUENCE = [
   'S', 'U', 'R', 'W', 'D', 'K', 'G', 'O',
   // Phase 4: Four-element letters
   'H', 'V', 'F', 'L', 'P', 'J', 'B', 'X', 'C', 'Y', 'Z', 'Q',
-  // Phase 5: Numbers
-  '1', '2', '3', '4', '5', '6', '7', '8', '9', '0',
-  // Phase 6: Prosigns
-  'SOS'
+  // Phase 5: Numbers (5 elements each)
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'
 ];
 
 // Valid state transitions

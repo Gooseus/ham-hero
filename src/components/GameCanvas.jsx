@@ -4,6 +4,7 @@ import { createBomb, getSpawnSettings, getPartialMatch } from '../utils/bomb.js'
 import { playMorseSequence } from '../utils/audio.js';
 import {
   drawScanlines,
+  drawRadioTower,
   drawBuildings,
   drawGround,
   drawParticles,
@@ -20,7 +21,7 @@ import { containerStyle, canvasStyle, instructionsStyle, buttonStyle, colors } f
 import { DIT_SYMBOL, DAH_SYMBOL } from '../constants/morse.js';
 
 const CANVAS_WIDTH = 400;
-const CANVAS_HEIGHT = 450;
+const CANVAS_HEIGHT = 550;
 
 const GameCanvas = ({
   mode,
@@ -99,6 +100,7 @@ const GameCanvas = ({
     
     // Draw scene layers
     drawScanlines(ctx, width, height);
+    drawRadioTower(ctx, width, groundY, isKeyDown);
     drawBuildings(ctx, buildings, groundY);
     drawGround(ctx, width, groundY);
     drawParticles(ctx, particles);
