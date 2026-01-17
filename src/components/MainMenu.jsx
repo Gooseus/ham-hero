@@ -20,7 +20,7 @@ const MainMenu = ({
 }) => {
   return (
     <div style={containerStyle}>
-      <div style={titleStyle}>MORSE HERO</div>
+      <div style={titleStyle}>HAM HERO</div>
       <div style={subtitleStyle}>RADIO DEFENDER</div>
       
       <div style={menuStyle}>

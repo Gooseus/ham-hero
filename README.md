@@ -1,4 +1,4 @@
-# Morse Hero - Radio Defender
+# HAM Hero - Radio Defender
 
 A retro-style morse code learning game where you operate a radio to defuse bombs by transmitting the correct morse code sequences.
 

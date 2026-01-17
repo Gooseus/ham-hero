@@ -1,5 +1,5 @@
 {
-  "name": "morse-hero",
+  "name": "ham-hero",
   "version": "1.0.0",
   "description": "A morse code learning game where you defuse bombs by transmitting the correct code",
   "main": "src/index.jsx",
